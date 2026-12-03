@@ -110,7 +110,8 @@ jobs:
   notify:
     name: Notify Slack on Deployment Failure
     needs: [check]
-    if: always() && (needs.check.result != 'success')
+    # Dependabot runs get no Slack webhook secret, and its failures shouldn't post to alerts.
+    if: always() && (needs.check.result != 'success') && github.event.pull_request.user.login != 'dependabot[bot]'
     uses: Forte-Service-Company-Ltd/infrastructure-tooling/.github/workflows/slack-notification.yaml@v1
     with:
       env: "onchain"
