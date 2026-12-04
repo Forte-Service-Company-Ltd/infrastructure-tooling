@@ -36,7 +36,7 @@ on:
         default: true
       upload-selectors:
         description: >-
-          Whether to upload selectors for all contracts to the public registry
+          Whether to upload selectors for all contracts to the public registry on pushes to the default branch
         type: boolean
         required: false
         default: true
@@ -60,11 +60,6 @@ on:
         type: boolean
         required: false
         default: true
-      is-forte-token-project:
-        description: Whether this is the Forte Token project (enables Forte-specific env vars)
-        type: boolean
-        required: false
-        default: false
 
     outputs:
       status:
@@ -81,12 +76,29 @@ on:
         description: Alchemy API URI for Polygon mainnet (for tests requiring polygon fork)
 
 jobs:
-  setup:
-    name: Setup
+  markdown-link-check:
+    name: Markdown Link Check
     runs-on: Linux-Arm64
-    outputs:
-      cache-key: ${{ steps.cache-key.outputs.key }}
-      token: ${{ steps.get-token.outputs.token }}
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout local repository
+        uses: actions/checkout@v4
+
+      - name: Markdown Link Check
+        id: markdown-link-check
+        uses: Forte-Service-Company-Ltd/infrastructure-tooling/.github/actions/markdown-link-checker@v1
+        with:
+          file-path: ${{ inputs.markdown-file-path }}
+
+  # Builds, checks contract sizes and tests in one job. Handing the built workspace to separate jobs through
+  # actions/cache saved a ~340 MB entry for every commit, which crowded every other cache out of the repository's
+  # 10 GB allowance. Instead, pushes to the default branch save the Forge build cache, and other runs restore the
+  # newest one, so forge recompiles only what changed since.
+  build-and-test:
+    name: Build and Test
+    timeout-minutes: 60 # Allow very long running tests
+    runs-on: Linux-Arm64
 
     steps:
       - name: Generate GitHub App token
@@ -111,15 +123,6 @@ jobs:
           ref: v1
           path: infrastructure-tooling
 
-      - name: Generate cache key
-        id: cache-key
-        uses: Forte-Service-Company-Ltd/infrastructure-tooling/.github/actions/generate-gha-cache-key@v1
-        with:
-          fork-test: ${{ inputs.fork-test }}
-          salt-string: ${{ inputs.salt-string }}
-          skip-forte-token-tests: ${{ inputs.skip-forte-token-tests }}
-          is-forte-token-project: ${{ inputs.is-forte-token-project }}
-
       - name: Install Foundry
         id: install-foundry
         uses: Forte-Service-Company-Ltd/infrastructure-tooling/.github/actions/install-foundry@v1
@@ -130,128 +133,38 @@ jobs:
         id: install-python-dependencies
         uses: Forte-Service-Company-Ltd/infrastructure-tooling/.github/actions/install-python-dependencies@v1
 
+      # forge tracks sources and settings itself, so the key only needs to change with the Foundry version
+      - name: Restore Forge build cache
+        id: forge-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            cache
+            out
+          key: forge-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.foundry-version }}-${{ github.sha }}
+          restore-keys: |
+            forge-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.foundry-version }}-
+
       - name: Build
         id: build
         uses: Forte-Service-Company-Ltd/infrastructure-tooling/.github/actions/onchain-build@v1
         with:
           build-args: --optimize
+          clean: "false"
 
-      - name: Upload selectors
-        if: inputs.upload-selectors
-        uses: Forte-Service-Company-Ltd/infrastructure-tooling/.github/actions/forge-selectors-upload@v1
-
-      - name: Locate and cache Foundry binaries
-        id: locate-foundry-binaries
-        uses: Forte-Service-Company-Ltd/infrastructure-tooling/.github/actions/locate-and-cache-foundry-binaries@v1
-
-      - name: Cache setup state
+      # Default branch only: a cache saved by a PR run is visible to that PR alone
+      - name: Save Forge build cache
+        if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch
         uses: actions/cache/save@v4
         with:
           path: |
-            .
-            infrastructure-tooling
-            ~/.foundry
-            ~/.npm
-            ~/.cache/pip
-            ~/.local
-            node_modules
-            bin
-            lib
-            include
-            share
-          key: setup-state-${{ steps.cache-key.outputs.key }}
-
-  markdown-link-check:
-    name: Markdown Link Check
-    runs-on: Linux-Arm64
-    needs: [setup]
-    timeout-minutes: 15
-
-    steps:
-      - name: Restore setup state
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            .
-            infrastructure-tooling
-            ~/.foundry
-            ~/.npm
-            ~/.cache/pip
-            ~/.local
-            node_modules
-            bin
-            lib
-            include
-            share
-          key: setup-state-${{ needs.setup.outputs.cache-key }}
-          fail-on-cache-miss: false
-
-      - name: Markdown Link Check
-        id: markdown-link-check
-        uses: Forte-Service-Company-Ltd/infrastructure-tooling/.github/actions/markdown-link-checker@v1
-        with:
-          file-path: ${{ inputs.markdown-file-path }}
-
-  contract-size:
-    name: Contract Size
-    timeout-minutes: 30
-    runs-on: Linux-Arm64
-    needs: [setup]
-
-    steps:
-      - name: Restore setup state
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            .
-            infrastructure-tooling
-            ~/.foundry
-            ~/.npm
-            ~/.cache/pip
-            ~/.local
-            node_modules
-            bin
-            lib
-            include
-            share
-          key: setup-state-${{ needs.setup.outputs.cache-key }}
-          fail-on-cache-miss: false
-
-      - name: Set on-chain build PATH
-        id: setup-path
-        uses: Forte-Service-Company-Ltd/infrastructure-tooling/.github/actions/set-onchain-build-path@v1
+            cache
+            out
+          key: ${{ steps.forge-cache.outputs.cache-primary-key }}
 
       - name: Contract Size
         id: contract-size
         uses: Forte-Service-Company-Ltd/infrastructure-tooling/.github/actions/contract-size@v1
-
-  build-and-test:
-    name: Build and Test
-    timeout-minutes: 60 # Allow very long running tests
-    runs-on: Linux-Arm64
-    needs: [setup]
-    steps:
-      - name: Restore setup state
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            .
-            infrastructure-tooling
-            ~/.foundry
-            ~/.npm
-            ~/.cache/pip
-            ~/.local
-            node_modules
-            bin
-            lib
-            include
-            share
-          key: setup-state-${{ needs.setup.outputs.cache-key }}
-          fail-on-cache-miss: false
-
-      - name: Set on-chain build PATH
-        id: setup-path
-        uses: Forte-Service-Company-Ltd/infrastructure-tooling/.github/actions/set-onchain-build-path@v1
 
       - name: Test
         id: test
@@ -263,34 +176,60 @@ jobs:
           salt-string: ${{ inputs.salt-string }}
           skip-forte-token-tests: ${{ inputs.skip-forte-token-tests }}
 
+      # Default branch only, after the tests: Build and Test is a required check, so an outage of the external
+      # registry would otherwise block every PR, and a PR's selectors may never ship
+      - name: Upload selectors
+        if: inputs.upload-selectors && github.event_name == 'push' && github.ref_name == github.event.repository.default_branch
+        uses: Forte-Service-Company-Ltd/infrastructure-tooling/.github/actions/forge-selectors-upload@v1
+
   code-coverage-report:
     name: Code Coverage
     runs-on: Linux-Arm64
-    needs: [setup]
     timeout-minutes: 30
     if: inputs.code-coverage == true
     steps:
-      - name: Restore setup state
+      - name: Generate GitHub App token
+        id: get-token
+        if: inputs.gh-app-id != ''
+        uses: actions/create-github-app-token@v2
+        with: # The app-id needs to be set and private-key should be configured in the calling repository's secrets to access private repos.
+          app-id: ${{ inputs.gh-app-id }}
+          private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
+          repositories: ${{ inputs.project-repositories }}
+
+      - name: Checkout local repository
+        uses: actions/checkout@v4
+        with:
+          token: ${{ steps.get-token.outputs.token || github.token}}
+          submodules: recursive
+
+      - name: Install Foundry
+        id: install-foundry
+        uses: Forte-Service-Company-Ltd/infrastructure-tooling/.github/actions/install-foundry@v1
+        with:
+          version: ${{ inputs.foundry-version }}
+
+      - name: Install Python Dependencies
+        id: install-python-dependencies
+        uses: Forte-Service-Company-Ltd/infrastructure-tooling/.github/actions/install-python-dependencies@v1
+
+      - name: Restore Forge build cache
         uses: actions/cache/restore@v4
         with:
           path: |
-            .
-            infrastructure-tooling
-            ~/.foundry
-            ~/.npm
-            ~/.cache/pip
-            ~/.local
-            node_modules
-            bin
-            lib
-            include
-            share
-          key: setup-state-${{ needs.setup.outputs.cache-key }}
-          fail-on-cache-miss: false
+            cache
+            out
+          key: forge-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.foundry-version }}-${{ github.sha }}
+          restore-keys: |
+            forge-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.foundry-version }}-
 
-      - name: Set on-chain build PATH
-        id: setup-path
-        uses: Forte-Service-Company-Ltd/infrastructure-tooling/.github/actions/set-onchain-build-path@v1
+      # forge coverage writes no artifacts; tests that read out/ need the optimized build
+      - name: Build
+        id: build
+        uses: Forte-Service-Company-Ltd/infrastructure-tooling/.github/actions/onchain-build@v1
+        with:
+          build-args: --optimize
+          clean: "false"
 
       - name: Code Coverage
         id: code-coverage
@@ -306,10 +245,9 @@ jobs:
 
   notify:
     name: Notify Slack on Pipeline Failure
-    needs:
-      [build-and-test, markdown-link-check, code-coverage-report, contract-size]
+    needs: [build-and-test, markdown-link-check, code-coverage-report]
     # Dependabot runs get no Slack webhook secret, and its failures shouldn't post to alerts.
-    if: always() && github.event.pull_request.user.login != 'dependabot[bot]' && (needs.contract-size.result != 'success' || needs.build-and-test.result != 'success' || needs.markdown-link-check.result != 'success' || (needs.code-coverage-report.result != 'success' && needs.code-coverage-report.result != 'skipped'))
+    if: always() && github.event.pull_request.user.login != 'dependabot[bot]' && (needs.build-and-test.result != 'success' || needs.markdown-link-check.result != 'success' || (needs.code-coverage-report.result != 'success' && needs.code-coverage-report.result != 'skipped'))
 
     uses: Forte-Service-Company-Ltd/infrastructure-tooling/.github/workflows/slack-notification.yaml@v1
     with:
