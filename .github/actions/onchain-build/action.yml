@@ -5,6 +5,10 @@ inputs:
     description: Space-separated arguments passed to forge build
     required: false
     default: ""
+  clean:
+    description: Run forge clean first. Set to "false" to build incrementally on a restored Forge cache.
+    required: false
+    default: "true"
 runs:
   using: "composite"
   steps:
@@ -13,7 +17,10 @@ runs:
       shell: bash
       env:
         BUILD_ARGS: ${{ inputs.build-args }}
+        CLEAN: ${{ inputs.clean }}
       run: |
         read -r -a args <<< "$BUILD_ARGS"
-        forge clean
+        if [ "$CLEAN" != "false" ]; then
+          forge clean
+        fi
         forge build "${args[@]}"
