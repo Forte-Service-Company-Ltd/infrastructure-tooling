@@ -36,7 +36,7 @@ on:
         default: true
       upload-selectors:
         description: >-
-          Whether to upload selectors for all contracts to the public registry
+          Whether to upload selectors for all contracts to the public registry on pushes to the default branch
         type: boolean
         required: false
         default: true
@@ -60,11 +60,6 @@ on:
         type: boolean
         required: false
         default: true
-      is-forte-token-project:
-        description: Whether this is the Forte Token project (enables Forte-specific env vars)
-        type: boolean
-        required: false
-        default: false
 
     outputs:
       status:
@@ -167,10 +162,6 @@ jobs:
             out
           key: ${{ steps.forge-cache.outputs.cache-primary-key }}
 
-      - name: Upload selectors
-        if: inputs.upload-selectors
-        uses: Forte-Service-Company-Ltd/infrastructure-tooling/.github/actions/forge-selectors-upload@v1
-
       - name: Contract Size
         id: contract-size
         uses: Forte-Service-Company-Ltd/infrastructure-tooling/.github/actions/contract-size@v1
@@ -184,6 +175,12 @@ jobs:
           fork-test: ${{ inputs.fork-test }}
           salt-string: ${{ inputs.salt-string }}
           skip-forte-token-tests: ${{ inputs.skip-forte-token-tests }}
+
+      # Default branch only, after the tests: Build and Test is a required check, so an outage of the external
+      # registry would otherwise block every PR, and a PR's selectors may never ship
+      - name: Upload selectors
+        if: inputs.upload-selectors && github.event_name == 'push' && github.ref_name == github.event.repository.default_branch
+        uses: Forte-Service-Company-Ltd/infrastructure-tooling/.github/actions/forge-selectors-upload@v1
 
   code-coverage-report:
     name: Code Coverage

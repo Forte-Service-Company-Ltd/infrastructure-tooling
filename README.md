@@ -55,7 +55,7 @@ A comprehensive callable workflow that orchestrates the complete build and test 
 - Foundry installation and dependency management
 - Contract size validation
 - Smart contract compilation with optimization, incremental on the Forge build cache that pushes to the default branch save
-- Selector upload after compilation (`upload-selectors: true`, enabled by default)
+- Selector upload after the tests on pushes to the default branch (`upload-selectors: true`, enabled by default)
 - Test execution with mainnet/polygon forking support
 - Code coverage analysis with PR reporting
 - Configurable test parameters (salt strings, fork testing, etc.)
@@ -68,9 +68,9 @@ A comprehensive callable workflow that orchestrates the complete build and test 
 - Fork testing configuration
 - Environment-specific test settings
 
-The workflow publishes selectors for all contracts in the project by default.
+The workflow publishes selectors for all contracts in the project on pushes to the default branch by default.
 Set `upload-selectors: false` in the calling job's `with` block to disable uploads.
-An upload failure fails the Build and Test job. The
+An upload failure fails that run's Build and Test job; pull requests never upload. The
 `forge-selectors-upload` action must be available at `v1` before this option is used.
 
 #### `onchain-code-quality.yaml`
