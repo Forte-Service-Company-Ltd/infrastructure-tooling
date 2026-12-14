@@ -33,6 +33,9 @@ runs:
         path: project-files
         token: ${{ inputs.token }}
         submodules: recursive
+        # Keep the token out of .git/config: the steps below run repository code (make, formatter config).
+        # Only "Get changed files" needs it, and it passes it to git itself.
+        persist-credentials: false
 
     - name: Determine formatter tool
       id: determine-formatter
@@ -103,8 +106,14 @@ runs:
       id: changed-files
       shell: bash
       working-directory: project-files
+      env:
+        GIT_TOKEN: ${{ inputs.token }}
       run: |
         echo "::group::Determining changed files"
+        # The checkout above does not persist credentials, so authenticate these fetches only
+        basic_auth=$(printf 'x-access-token:%s' "$GIT_TOKEN" | base64 -w0)
+        echo "::add-mask::$basic_auth"
+        git() { command git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $basic_auth" "$@"; }
         # PR context OR branch vs. default branch
         if [ "${{ github.event_name }}" == "pull_request" ]; then
           # Get files changed in PR
