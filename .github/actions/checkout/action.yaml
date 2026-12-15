@@ -20,6 +20,14 @@ inputs:
     description: Whether to checkout git submodules. Values may be 'recursive', 'true', or 'false'. Defaults to 'recursive'.
     required: false
     default: "recursive"
+  repositories:
+    description: Comma or newline-separated repositories the GitHub App token may read (for example the repository and its private submodules). Defaults to every repository the App can access.
+    required: false
+    default: ""
+  persist-credentials:
+    description: Whether to keep the checkout token in the local git config, where later steps can use it. Set 'false' in workflows that run pull request code.
+    required: false
+    default: "true"
 runs:
   using: "composite"
   steps:
@@ -31,6 +39,8 @@ runs:
         app-id: ${{ inputs.checkout-app-id }}
         private-key: ${{ inputs.checkout-private-key }}
         owner: ${{ github.repository_owner }}
+        repositories: ${{ inputs.repositories }}
+        permission-contents: read
 
     - name: Set GITHUB_TOKEN to the generated token
       if: ${{ steps.get-token.outputs.token }}
@@ -44,6 +54,7 @@ runs:
         fetch-tags: true
         submodules: ${{ inputs.submodules }}
         token: ${{ steps.get-token.outputs.token || github.token }}
+        persist-credentials: ${{ inputs.persist-credentials }}
 
     - name: Setup .npmrc for GitHub Packages
       if: ${{ inputs.npmrc-uses-github-token }}

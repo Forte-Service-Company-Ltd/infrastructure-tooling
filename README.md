@@ -40,7 +40,7 @@ The infrastructure-tooling repository contains standardized CI/CD components spe
 #### Documentation & Validation Actions
 
 - **`markdown-link-checker/`** - Validates links in markdown files (README, CHANGELOG, etc.)
-- **`formatter-check/`** - Checks formatting using language-appropriate tooling (prettier, black, gofmt), posting a comment on PRs when not passing. The optional `prebuild-target` input runs a `make` target before the check (e.g. code generation that affects `go mod tidy`); the toolchain it needs (e.g. Go) must already be set up earlier in the job. The optional `token` input (default `github.token`) is used to check out the repository and its submodules.
+- **`formatter-check/`** - Checks formatting using language-appropriate tooling (prettier, black, gofmt), posting a comment on PRs when not passing. The optional `prebuild-target` input runs a `make` target before the check (e.g. code generation that affects `go mod tidy`); the toolchain it needs (e.g. Go) must already be set up earlier in the job. The optional `token` input (default `github.token`) is used to check out the repository and its submodules; it is not kept in the git config, so the `make` target and formatter cannot use it.
 - **`version-check/`** - Validates package.json versions are consistent across workspace and incremented from default branch
 
 ### Workflows (`.github/workflows/`)
@@ -158,6 +158,9 @@ steps:
 
   # For TypeScript projects (See additional inputs for private submodules/packages)
   - uses: Forte-Service-Company-Ltd/infrastructure-tooling/.github/actions/checkout@checkout-action
+    with: # In pull request workflows, scope the App token and keep it out of the git config
+      repositories: my-repo,my-private-submodule # used with checkout-app-id and checkout-private-key
+      persist-credentials: false
   - uses: Forte-Service-Company-Ltd/infrastructure-tooling/.github/actions/typescript-build@main
     with: # All parameters are optional
       components: "server,client"
