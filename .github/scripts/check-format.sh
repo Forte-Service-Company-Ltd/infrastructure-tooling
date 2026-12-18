@@ -13,7 +13,8 @@ UNFORMATTED_FILES=""
 while IFS= read -r file; do
   # Ignore non-existent files (deleted in PR), and these ineligible files
   # - Disable Dockerfile until https://github.com/reteps/dockerfmt/issues/25 is resolved
-  if [[ ! -f "$file" || $(basename "$file") =~ yarn\.lock|package-lock\.json|.*\.spkg|.*\.svg|\.env.*|Dockerfile|Makefile ]]; then
+  # - Prettier has no parser for a Caddyfile, so it fails on any change to one
+  if [[ ! -f "$file" || $(basename "$file") =~ yarn\.lock|package-lock\.json|.*\.spkg|.*\.svg|\.env.*|Dockerfile|Makefile|Caddyfile ]]; then
     echo "Ignoring file: $file" >&2
     continue
   fi
